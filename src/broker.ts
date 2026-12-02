@@ -18,9 +18,16 @@ export class Broker<T = string> {
       payload,
       publishedAt: new Date(),
     });
+
     this.log.push(message);
-    trace("broker", `append offset=${message.offset} → log size ${this.log.length}, notifying ${this.consumers.size} subscriber(s)`);
+
+    trace(
+      "broker",
+      `append offset=${message.offset} → log size ${this.log.length}, notifying ${this.consumers.size} subscriber(s)`,
+    );
+
     for (const consumer of this.consumers.values()) consumer.drain();
+
     return message;
   }
 
@@ -28,7 +35,9 @@ export class Broker<T = string> {
     if (!Number.isInteger(fromOffset) || fromOffset < 0) {
       throw new RangeError(`Invalid offset: ${fromOffset}`);
     }
+
     const end = max === Infinity ? undefined : fromOffset + max;
+
     return this.log.slice(fromOffset, end);
   }
 
@@ -38,8 +47,14 @@ export class Broker<T = string> {
       trace("broker", `register ${consumer.id} → already registered, no-op`);
       return false;
     }
+
     this.consumers.set(consumer.id, consumer);
-    trace("broker", `register ${consumer.id} → ok (${this.consumers.size} subscriber(s))`);
+
+    trace(
+      "broker",
+      `register ${consumer.id} → ok (${this.consumers.size} subscriber(s))`,
+    );
+
     return true;
   }
 
