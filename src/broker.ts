@@ -58,6 +58,10 @@ export class Broker<T = string> {
     return true;
   }
 
+  unregister(id: string): boolean {
+    return this.consumers.delete(id);
+  }
+
   isRegistered(id: string): boolean {
     return this.consumers.has(id);
   }

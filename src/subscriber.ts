@@ -28,6 +28,10 @@ export class Subscriber<T = string> implements Consumer {
     return true;
   }
 
+  unsuscribe(): boolean {
+    return this.broker.unregister(this.id);
+  }
+
   drain(): void {
     // Guard against re-entry, e.g. a handler that publishes a message.
     // The outer loop picks up anything appended meanwhile.

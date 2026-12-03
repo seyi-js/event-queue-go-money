@@ -1,4 +1,10 @@
-import { Broker, Publisher, Subscriber, type Message } from "./index.js";
+import {
+  Broker,
+  Publisher,
+  Subscriber,
+  TopicBroker,
+  type Message,
+} from "./index.js";
 
 let logCount = 0;
 const logger = (name: string) => (m: Message<string>) => {
@@ -48,3 +54,27 @@ orderPublisher.publish({ type: "OrderCancelled", orderId: "o-1" });
 new Subscriber<OrderEvent>("audit", orders, (m) =>
   console.log(`[Audit] offset=${m.offset}`, m.payload),
 ).subscribe();
+
+const topicBroker = new TopicBroker<string>();
+
+const orderTopic = topicBroker.getOrCreateTopic("orders");
+const userTopic = topicBroker.getOrCreateTopic("users");
+const ordersPublisher = new Publisher(orderTopic);
+const userPublisher = new Publisher(userTopic);
+
+const orderSubscriber = new Subscriber(
+  "order-subscriber",
+  orderTopic,
+  logger("OrderSubscriber"),
+);
+orderSubscriber.subscribe();
+
+const userSubscriber = new Subscriber(
+  "user-subscriber",
+  userTopic,
+  logger("UserSubscriber"),
+);
+userSubscriber.subscribe();
+
+ordersPublisher.publish("order-1");
+userPublisher.publish("user-1");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Broker, Publisher, Subscriber } from "../src/index.js";
+import { TopicBroker } from "../src/topic-broker.js";
 
 function collector<T>() {
   const received: T[] = [];
@@ -98,7 +99,9 @@ describe("Broker", () => {
   });
 
   it("supports non-string message types", () => {
-    type Event = { type: "created"; id: number } | { type: "deleted"; id: number };
+    type Event =
+      | { type: "created"; id: number }
+      | { type: "deleted"; id: number };
     const broker = new Broker<Event>();
     const c = collector<Event>();
     new Subscriber<Event>("s", broker, c.handler).subscribe();
@@ -110,5 +113,103 @@ describe("Broker", () => {
   it("rejects invalid read offsets", () => {
     const broker = new Broker<string>();
     expect(() => broker.read(-1)).toThrow(RangeError);
+  });
+
+  it("removes a subscriber when it unsubs", () => {
+    const broker = new Broker<string>();
+    const c = collector<string>();
+    const sub = new Subscriber("s", broker, c.handler);
+    sub.subscribe();
+    broker.append("a");
+    sub.unsuscribe();
+    broker.append("b");
+    expect(c.received).toEqual(["a"]);
+  });
+
+  it("should route messages to the correct topics", () => {
+    const topicBroker = new TopicBroker<string>();
+    const orderCollector = collector<string>();
+    const userCollector = collector<string>();
+
+    const orderTopic = topicBroker.getOrCreateTopic("orders");
+    const userTopic = topicBroker.getOrCreateTopic("users");
+    const orderPublisher = new Publisher(orderTopic);
+    const userPublisher = new Publisher(userTopic);
+
+    const orderSubscriber = new Subscriber(
+      "order-subscriber",
+      orderTopic,
+      orderCollector.handler,
+    );
+    orderSubscriber.subscribe();
+
+    const userSubscriber = new Subscriber(
+      "user-subscriber",
+      userTopic,
+      userCollector.handler,
+    );
+    userSubscriber.subscribe();
+
+    orderPublisher.publish("order-1");
+    userPublisher.publish("user-1");
+
+    expect(orderCollector.received).toEqual(["order-1"]);
+    expect(userCollector.received).toEqual(["user-1"]);
+  });
+
+  it("should handle multiple subscribers on the same topic", () => {
+    const topicBroker = new TopicBroker<string>();
+    const orderCollector1 = collector<string>();
+    const orderCollector2 = collector<string>();
+
+    const orderTopic = topicBroker.getOrCreateTopic("orders");
+    const orderPublisher = new Publisher(orderTopic);
+
+    const orderSubscriber1 = new Subscriber(
+      "order-subscriber-1",
+      orderTopic,
+      orderCollector1.handler,
+    );
+    orderSubscriber1.subscribe();
+
+    const orderSubscriber2 = new Subscriber(
+      "order-subscriber-2",
+      orderTopic,
+      orderCollector2.handler,
+    );
+    orderSubscriber2.subscribe();
+
+    orderPublisher.publish("order-1");
+
+    expect(orderCollector1.received).toEqual(["order-1"]);
+    expect(orderCollector2.received).toEqual(["order-1"]);
+  });
+
+  it("should allow subscription to multiple topics", () => {
+    const topicBroker = new TopicBroker<string>();
+    const orderCollector = collector<string>();
+    const userCollector = collector<string>();
+
+    const orderTopic = topicBroker.getOrCreateTopic("orders");
+    const userTopic = topicBroker.getOrCreateTopic("users");
+    const orderPublisher = new Publisher(orderTopic);
+    const userPublisher = new Publisher(userTopic);
+
+    const topics = [orderTopic, userTopic];
+
+    const allTopicsMessagesCollector = collector<string>();
+
+    for (const t of topics) {
+      new Subscriber(
+        "all-topics-messages-subscriber",
+        t,
+        allTopicsMessagesCollector.handler,
+      ).subscribe();
+    }
+
+    orderPublisher.publish("order-1");
+    userPublisher.publish("user-1");
+
+    expect(allTopicsMessagesCollector.received).toEqual(["order-1", "user-1"]);
   });
 });
